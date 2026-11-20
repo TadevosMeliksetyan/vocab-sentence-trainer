@@ -56,7 +56,7 @@ class Vocab:
         if not key:
             raise RuntimeError("Set the GEMINI_API_KEY environment variable first.")
         self.client = genai.Client(api_key=key)
-        self.st = SentenceTransformer(EMBED_MODEL)
+        self.st = SentenceTransformer(EMBED_MODEL, device='cpu')
         self.path = path
         if not os.path.exists(path):
             print(f"WARNING: {os.path.abspath(path)} not found, starting with an empty word list.")
