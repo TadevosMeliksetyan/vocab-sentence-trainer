@@ -1,5 +1,5 @@
 from vocab import Vocab
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel
 import json
 
@@ -30,16 +30,20 @@ class DefineRequest(BaseModel):
 class ResponseUnknown(BaseModel):
     unknown: list[str]
 
+
+def get_vocab():
+    return v
+
 @app.get("/words/{word}", response_model=Definition)
-def get_word(word: str):
-    info = v.get(word)
+def get_word(word: str, vocab: Vocab = Depends(get_vocab)):
+    info = vocab.get(word)
     if info is None:      # ← առանց սրա None-ի դեպքում կլինի 500
         raise HTTPException(status_code=404, detail="Not in your list")
     return Definition(**info)
 
 @app.post("/definition", response_model=LLM_Definition)
-def define(req : DefineRequest):
-    definition = v.define(req.word)
+def define(req : DefineRequest, vocab: Vocab = Depends(get_vocab)):
+    definition = vocab.define(req.word)
     return LLM_Definition(definition=definition)
 
 @app.post("/sentences", response_model = SentenceResponse)
