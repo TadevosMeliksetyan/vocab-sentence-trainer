@@ -1,32 +1,43 @@
 """Web interface (Gradio). Run:  python app.py   then open http://127.0.0.1:7860"""
 import gradio as gr
+import httpx
+from urllib.parse import quote
+from dotenv import load_dotenv
+import os
 
-from vocab import Vocab
- 
-v = Vocab()
+load_dotenv()
+API = os.environ['My_API']
 
-
-def get_definition(word):
+def get_definition(word : str):
     word = word.strip()
     if not word:
         return "", "Type a word first."
-    if word in v.data:
-        return v.data[word]["definition"], "Already in your list. Definition loaded."
-    return v.define(word), "Check the definition and edit it if it is wrong."
+    r = httpx.get(f"{API}/words/{quote(word, safe='')}", timeout=10)
+    word_info = r.json()
+    if 'definition' in word_info:
+        return word_info["definition"], "Already in your list. Definition loaded."
+    rm = httpx.post(f"{API}/definition", json={"word": word}, timeout=60)
+    print(rm.status_code, rm.text, "!!!!!!!!!!!!!!!!!!!!!1")
+    defin = rm.json()
+    return defin['definition'], "Check the definition and edit it if it is wrong."
 
 
 def make_sentence(word, definition):
-    word, definition = word.strip(), definition.strip()
-    if not word or not definition:
-        return "", gr.update(choices=[], value=[]), "Need a word and a definition."
-    v.add_word(word, definition)             # saves the (possibly edited) definition
-    review = v.pick_review(word)
-    sentence = v.make_sentence(word, review)
-    return sentence, gr.update(choices=[word] + review, value=[]), "Copy the sentence to your notebook."
+    r = httpx.post(f"{API}/sentences",
+                   json={"word": word, "definition": definition}, timeout=60)
+
+    if r.status_code != 200:
+        return "", gr.update(choices=[], value=[]), r.json()["detail"]   # API-ի սխալի տեքստը
+
+    data = r.json()
+    return (data["sentence"],
+            gr.update(choices=[data["word"]] + data["review_words"], value=[]),
+            "Copy the sentence to your notebook.")
 
 
 def save_unknown(unknown):
-    v.mark_unknown(unknown)
+    r = httpx.post(f"{API}/unknown", json={'unknown' : unknown}, timeout=10)
+    
     # also clear all fields, so the next word can be typed right away
     return "", "", "", gr.update(choices=[], value=[]), \
         f"Saved. Marked as unknown: {', '.join(unknown) or 'nothing'}."
@@ -50,3 +61,5 @@ with gr.Blocks(title="Vocabulary sentence trainer") as demo:
 
 if __name__ == "__main__":
     demo.launch()
+    print('not crushed yay!')
+

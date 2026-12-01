@@ -5,11 +5,15 @@ or by a notebook.
 """
 import json
 import os
+from pydantic import BaseModel
+from dotenv import load_dotenv
+
 
 import numpy as np
+load_dotenv()
 
 DATA_FILE = "words.json"          # {"word": {"definition": "...", "unknown_count": 0}}
-LLM_MODEL = "gemini-3.5-flash-lite"
+LLM_MODEL = os.environ["GEMINI_MODEL"]
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 RULES = """You help me learn English vocabulary.
@@ -45,6 +49,13 @@ def save_data(data, path):
         json.dump(data, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
 
+class defmaker(BaseModel):
+    word: str
+    definition: str
+
+class definput(BaseModel):
+    word: str
+
 
 class Vocab:
     def __init__(self, path=DATA_FILE):
@@ -63,6 +74,9 @@ class Vocab:
         self.data = load_data(path)
         self.mtime = self._file_mtime()      # remember the file version we loaded
         self.rebuild()
+
+    def get(self, word):
+        return self.data.get(word)
 
     # ---- the single source of truth is self.data; words and vecs are derived from it
     def rebuild(self):
@@ -89,7 +103,8 @@ class Vocab:
         config = types.GenerateContentConfig(system_instruction=system) if system else None
         r = self.client.models.generate_content(model=LLM_MODEL, contents=prompt, config=config)
         return (r.text or "").strip()
-
+    
+  
     def define(self, word):
         return self._ask(f'Give a short, simple definition (max 15 words) of "{word}" '
                          "in its most common meaning. Output only the definition.")
@@ -136,3 +151,10 @@ class Vocab:
         chosen = np.random.choice(order, size=min(k, len(order)), replace=False,
                                   p=weights / weights.sum())
         return [self.words[j] for j in chosen]
+
+
+
+
+
+if __name__ == "__main__":
+    print('no error occured')
