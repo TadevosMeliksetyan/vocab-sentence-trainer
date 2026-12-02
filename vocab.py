@@ -49,13 +49,6 @@ def save_data(data, path):
         json.dump(data, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
 
-class defmaker(BaseModel):
-    word: str
-    definition: str
-
-class definput(BaseModel):
-    word: str
-
 
 class Vocab:
     def __init__(self, path=DATA_FILE):

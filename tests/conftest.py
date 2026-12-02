@@ -1,8 +1,6 @@
-import pytest
 from fastapi.testclient import TestClient
-
 from api import app, get_vocab
-
+import pytest
 
 class FakeVocab:
     def __init__(self):
