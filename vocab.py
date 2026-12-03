@@ -7,12 +7,12 @@ import json
 import os
 from pydantic import BaseModel
 from dotenv import load_dotenv
-
+from storage import WordStore
 
 import numpy as np
 load_dotenv()
 
-DATA_FILE = "words.json"          # {"word": {"definition": "...", "unknown_count": 0}}
+DATA_FILE = "words.db"          # {"word": {"definition": "...", "unknown_count": 0}}
 LLM_MODEL = os.environ["GEMINI_MODEL"]
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
@@ -35,21 +35,6 @@ Other rules:
 - Output only the sentence."""
 
 
-def load_data(path):
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-
-def save_data(data, path):
-    # write to a temp file first, so a crash can never leave a half-written words.json
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
-
-
 class Vocab:
     def __init__(self, path=DATA_FILE):
         # heavy imports live here, so `import vocab` stays fast
@@ -59,17 +44,17 @@ class Vocab:
         key = os.environ.get("GEMINI_API_KEY")
         if not key:
             raise RuntimeError("Set the GEMINI_API_KEY environment variable first.")
-        self.client = genai.Client(api_key=key)
+        self.client = genai.Client()
         self.st = SentenceTransformer(EMBED_MODEL, device='cpu')
         self.path = path
         if not os.path.exists(path):
             print(f"WARNING: {os.path.abspath(path)} not found, starting with an empty word list.")
-        self.data = load_data(path)
-        self.mtime = self._file_mtime()      # remember the file version we loaded
+        self.store = WordStore(path)       
+        self.data = self.store.all()       
         self.rebuild()
 
     def get(self, word):
-        return self.data.get(word)
+        return self.store.get(word)
 
     # ---- the single source of truth is self.data; words and vecs are derived from it
     def rebuild(self):
@@ -77,17 +62,6 @@ class Vocab:
         texts = [f"{w}: {self.data[w]['definition']}" for w in self.words]
         self.vecs = self.st.encode(texts, normalize_embeddings=True)
 
-    def _file_mtime(self):
-        return os.path.getmtime(self.path) if os.path.exists(self.path) else None
-
-    def save(self):
-        # if the file changed since we loaded it, our copy in memory is outdated:
-        # saving now would overwrite the newer file, so refuse instead
-        if self._file_mtime() != self.mtime:
-            raise RuntimeError(f"{self.path} was changed outside the app. "
-                               "Stop the app (Ctrl+C) and start it again; nothing was overwritten.")
-        save_data(self.data, self.path)
-        self.mtime = self._file_mtime()
 
     # ---- Gemini calls
     def _ask(self, prompt, system=None):
@@ -115,13 +89,15 @@ class Vocab:
         old = self.data.get(word, {})
         self.data[word] = {"definition": definition,
                            "unknown_count": old.get("unknown_count", 0)}
-        self.save()
+        self.store.upsert(word, definition)
+        self.data = self.store.all()
         self.rebuild()
 
     def mark_unknown(self, words):
+        self.store.increment_unknown(words)
         for w in words:
             self.data[w]["unknown_count"] += 1
-        self.save()
+
 
     # ---- selection
     def pick_review(self, word, k=2, skip=3, pool=30):
@@ -144,10 +120,3 @@ class Vocab:
         chosen = np.random.choice(order, size=min(k, len(order)), replace=False,
                                   p=weights / weights.sum())
         return [self.words[j] for j in chosen]
-
-
-
-
-
-if __name__ == "__main__":
-    print('no error occured')
