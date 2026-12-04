@@ -1,0 +1,7 @@
+.venv/
+.env
+words.db
+words.json
+__pycache__/
+.git/
+tests/

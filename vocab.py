@@ -15,8 +15,9 @@ load_dotenv()
 DATA_FILE = "words.db"          # {"word": {"definition": "...", "unknown_count": 0}}
 LLM_MODEL = os.environ["GEMINI_MODEL"]
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-
+DB_FILE = os.getenv("DB_PATH", "words.db")
 RULES = """You help me learn English vocabulary.
+
 You get JSON with "new_word" (one word/phrase with its definition) and
 "review_words" (other words with definitions, for review).
 Write ONE natural English sentence.

@@ -17,7 +17,6 @@ def get_definition(word : str):
     if 'definition' in word_info:
         return word_info["definition"], "Already in your list. Definition loaded."
     rm = httpx.post(f"{API}/definition", json={"word": word}, timeout=60)
-    print(rm.status_code, rm.text, "!!!!!!!!!!!!!!!!!!!!!1")
     defin = rm.json()
     return defin['definition'], "Check the definition and edit it if it is wrong."
 
