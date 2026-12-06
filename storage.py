@@ -59,5 +59,6 @@ class WordStore:
         )
         self.db.commit()
 
-
+    def close(self):
+        self.db.close()
         
