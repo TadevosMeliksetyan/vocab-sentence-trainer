@@ -23,9 +23,6 @@ def test_definition_missing_word_returns_422(client):
     assert r.status_code == 422
 
 
-from storage import WordStore
-
-
 def make_store(tmp_path):
     return WordStore(tmp_path / "test.db")       
 
@@ -76,7 +73,6 @@ def test_all_returns_every_word(tmp_path):
 def test_all_on_empty_db_returns_empty_dict(tmp_path):
     store = make_store(tmp_path)
     assert store.all() == {}
-
 
 
 def test_set_unknown_count_sets_exact_value(tmp_path):
