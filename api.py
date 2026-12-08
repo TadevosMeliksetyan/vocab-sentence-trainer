@@ -30,7 +30,6 @@ class LLM_Definition(BaseModel):
 
 class Definition(BaseModel):
     definition: str
-    unknown_count: int
   
 class DefineRequest(BaseModel):
     word: str
