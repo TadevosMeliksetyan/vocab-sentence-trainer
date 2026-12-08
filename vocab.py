@@ -8,7 +8,7 @@ import os
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from storage import WordStore
-
+import gamma 
 import numpy as np
 load_dotenv()
 
@@ -86,11 +86,15 @@ class Vocab:
 
     # ---- word storage
     def add_word(self, word, definition):
-        """Add a word, or update its definition (keeps unknown_count)."""
+        """Add a word, or update its definition and gives posterior."""
         old = self.data.get(word, {})
-        self.data[word] = {"definition": definition,
-                           "unknown_count": old.get("unknown_count", 0)}
-        self.store.upsert(word, definition)
+        if old:
+            alpha, beta = gamma.give_posterior(*self.store.give_params(word), remember=False)
+            unknown_count = old["unknown_count"]
+        else:
+            alpha, beta = gamma.prior_from_halflife()
+            unknown_count = 0
+        self.store.upsert(word, definition, unknown_count, alpha, beta)
         self.data = self.store.all()
         self.rebuild()
 
@@ -107,7 +111,7 @@ class Vocab:
         - rank all other words by similarity to `word`
         - skip the `skip` closest ones (they are often near-synonyms -> bad sentences)
         - from the next `pool` words, pick k at random, where a word is more likely to be
-          picked the more often I marked it as unknown (weight = 1 + unknown_count)
+        picked the more likely I am to have forgotten it (weight = 1 - recall).
         """
         i = self.words.index(word)
         scores = self.vecs @ self.vecs[i]
@@ -116,8 +120,13 @@ class Vocab:
         order = order[np.isfinite(scores[order])]
         if len(order) == 0:
             return []
-        weights = np.array([1 + self.data[self.words[j]]["unknown_count"] for j in order],
-                           dtype=float)
+       
+        weights = []
+        for i in order:
+            weight = gamma.recall_now(*self.store.give_params(self.words[i]))
+            weights.append(1-weight)
+        weights = np.array(weights)
+        p = weights / weights.sum()
         chosen = np.random.choice(order, size=min(k, len(order)), replace=False,
-                                  p=weights / weights.sum())
+                                  p=p)
         return [self.words[j] for j in chosen]
