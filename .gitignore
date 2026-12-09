@@ -6,4 +6,5 @@ __pycache__/
 words.json
 words.backup.json
 english_words.txt
-tests/
+*.db
+
