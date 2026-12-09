@@ -90,7 +90,7 @@ class Vocab:
         old = self.data.get(word, {})
         if old:
             alpha, beta = gamma.give_posterior(*self.store.give_params(word), remember=False)
-            unknown_count = old["unknown_count"]
+            unknown_count = old["unknown_count"] + 1
         else:
             alpha, beta = gamma.prior_from_halflife()
             unknown_count = 0
