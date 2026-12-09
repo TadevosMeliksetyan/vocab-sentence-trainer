@@ -33,7 +33,7 @@ class WordStore:
             INSERT INTO words (word, definition, unknown_count, alpha, beta, last_review) 
             VALUES (?, ?, ?, ?, ?, datetime('now'))
             ON CONFLICT(word) DO UPDATE SET definition = excluded.definition,
-            unknown_count = excluded.unknown_count + 1, alpha = excluded.alpha, 
+            unknown_count = excluded.unknown_count, alpha = excluded.alpha, 
             beta = excluded.beta, last_review = datetime('now')
             """,
             (word, definition, unknown_count, alpha, beta),
