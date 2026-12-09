@@ -12,7 +12,7 @@ import gamma
 import numpy as np
 load_dotenv()
 
-DATA_FILE = "words.db"          # {"word": {"definition": "...", "unknown_count": 0}}
+
 LLM_MODEL = os.environ["GEMINI_MODEL"]
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 DB_FILE = os.getenv("DB_PATH", "words.db")
@@ -37,7 +37,7 @@ Other rules:
 
 
 class Vocab:
-    def __init__(self, path=DATA_FILE):
+    def __init__(self, path=DB_FILE):
         # heavy imports live here, so `import vocab` stays fast
         from google import genai
         from sentence_transformers import SentenceTransformer
