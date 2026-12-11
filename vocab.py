@@ -5,35 +5,30 @@ or by a notebook.
 """
 import json
 import os
-from pydantic import BaseModel
 from dotenv import load_dotenv
 from storage import WordStore
 import gamma 
 import numpy as np
+from pathlib import Path
 load_dotenv()
 
 
 LLM_MODEL = os.environ["GEMINI_MODEL"]
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-DB_FILE = os.getenv("DB_PATH", "words.db")
+DB_FILE = os.getenv("DB_PATH", str(Path(__file__).parent / "data" / "words.db"))
 RULES = """You help me learn English vocabulary.
+Input JSON: "new_word" (word/phrase + definition) and "review_words" (words + definitions).
 
-You get JSON with "new_word" (one word/phrase with its definition) and
-"review_words" (other words with definitions, for review).
-Write ONE natural English sentence.
+Write ONE short, natural English sentence: under 20 words, ideally 10-15.
 
-Priority:
-1. The sentence is mainly about the new word. Use it in the meaning given by its
-   definition, in a concrete everyday situation (a person doing something), so a learner
-   can guess its meaning from context. Do not copy the definition.
-2. Also use the review words, but only as supporting parts. If a review word would make
-   the sentence unnatural or unclear, skip it. Never sacrifice the new word's clarity.
+1. Focus on the new word. Use it in its given meaning, in a concrete everyday
+   situation, so its meaning is clear from context. Don't copy the definition.
+2. Use both review words if they fit naturally. If one makes the sentence long,
+   unnatural or unclear, drop it. The new word always comes first.
+3. Keep each word in its given form (only verb tense may change).
+4. Use idioms only as a native speaker would.
 
-Other rules:
-- Keep each used word in its given form (only verb tense may change).
-- Use an idiom only where a native speaker would really say it.
-- Everyday, correct English, one sentence, not too long.
-- Output only the sentence."""
+Output only the sentence."""
 
 
 class Vocab:
@@ -85,18 +80,22 @@ class Vocab:
         return self._ask(json.dumps(payload, ensure_ascii=False), system=RULES)
 
     # ---- word storage
-    def add_word(self, word, definition):
+    def add_word(self, word, definition=None):
         """Add a word, or update its definition and gives posterior."""
         old = self.data.get(word, {})
-        if old:
+        if old and not definition:
             alpha, beta = gamma.give_posterior(*self.store.give_params(word), remember=False)
             unknown_count = old["unknown_count"] + 1
-        else:
+            definition = old['definition']
+            self.store.upsert(word, definition, unknown_count, alpha, beta)
+            self.data = self.store.all()
+            self.rebuild()
+        elif not old and definition:
             alpha, beta = gamma.prior_from_halflife()
             unknown_count = 0
-        self.store.upsert(word, definition, unknown_count, alpha, beta)
-        self.data = self.store.all()
-        self.rebuild()
+            self.store.upsert(word, definition, unknown_count, alpha, beta)
+            self.data = self.store.all()
+            self.rebuild()
 
     def mark_unknown(self, words):
         self.store.increment_unknown(words)
@@ -104,8 +103,9 @@ class Vocab:
             self.data[w]["unknown_count"] += 1
 
 
+
     # ---- selection
-    def pick_review(self, word, k=2, skip=3, pool=30):
+    def pick_review(self, word, k=3, skip=3, pool=30):
         """Pick k review words related to `word`.
 
         - rank all other words by similarity to `word`

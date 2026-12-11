@@ -1,3 +1,4 @@
+
 from fastapi.testclient import TestClient
 from api import app, get_vocab
 import pytest
@@ -14,6 +15,9 @@ class FakeVocab:
         if self.fail_gemini:
             raise RuntimeError("Gemini is down")
         return f"fake definition of {word}"
+
+    def add_word(self, word, definition=None):
+        ...
 
     # ... add_word, pick_review, make_sentence, mark_unknown (նախորդ օրինակից)
 

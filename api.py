@@ -2,7 +2,7 @@ from vocab import Vocab
 from fastapi import FastAPI, HTTPException, Depends, Request   
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
-import json
+import gamma
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -36,6 +36,7 @@ class DefineRequest(BaseModel):
 
 class ResponseUnknown(BaseModel):
     unknown: list[str]
+    reviewed: list[str]
 
 
 @app.get("/words/{word}", response_model=Definition)
@@ -47,16 +48,22 @@ def get_word(word: str, vocab: Vocab = Depends(get_vocab)):
 
 @app.post("/definition", response_model=LLM_Definition)
 def define(req : DefineRequest, vocab: Vocab = Depends(get_vocab)):
-    definition = vocab.define(req.word)
+    vocab.add_word(req.word)
+    definition = vocab.data.get(req.word, {}).get("definition")
+    if not definition:
+        try:
+            definition = vocab.define(req.word)
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Gemini error: {e}")
+        vocab.add_word(req.word, definition=definition)
     return LLM_Definition(definition=definition)
 
 @app.post("/sentences", response_model = SentenceResponse)
 def make_sentence(res : SentenceRequest, vocab: Vocab = Depends(get_vocab)):
     word, definition = res.word, res.definition
-    if not res.word or not res.definition:
+    if not word or not definition:
         raise HTTPException(status_code=400, detail="Need a word and a definition.")
     try:
-        vocab.add_word(word, definition)
         reviews = vocab.pick_review(word)
         sentence = vocab.make_sentence(word, reviews)
     except Exception as e:
@@ -67,7 +74,12 @@ def make_sentence(res : SentenceRequest, vocab: Vocab = Depends(get_vocab)):
 @app.post("/unknown")
 def save_unknown(res: ResponseUnknown, vocab: Vocab = Depends(get_vocab)):
     vocab.mark_unknown(res.unknown)
+    remembered = set(res.reviewed) - set(res.unknown)
+    for word in remembered:
+        vocab.store.set_params(word, 
+            *gamma.give_posterior(*vocab.store.give_params(word), remember=True))
+    for unk in res.unknown:
+        vocab.store.set_params(unk, 
+            *gamma.give_posterior(*vocab.store.give_params(unk), remember=False))
+    vocab.data = vocab.store.all()
 
-
-# if __name__ == "__main__":
-#     print('not crushed yay!')

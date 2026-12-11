@@ -1,6 +1,4 @@
 import sqlite3
-import json
-from gamma import prior_from_halflife
 
 
 class WordStore:
@@ -17,6 +15,7 @@ class WordStore:
             )
         """)
         self.db.commit()
+
 
     def get(self, word):
         row = self.db.execute(
@@ -49,6 +48,17 @@ class WordStore:
             )
         self.db.commit()
         
+
+    def set_params(self, word, alpha, beta):
+    
+        self.db.execute(
+            """UPDATE words
+            SET alpha = ?, beta = ?, last_review = datetime('now')
+            WHERE word = ?""",
+            (alpha, beta, word)
+        )
+        self.db.commit()
+
     
     def all(self):
         rows = self.db.execute(
@@ -60,12 +70,14 @@ class WordStore:
                              "alpha": row[3], "beta": row[4], "last_review": row[5]}
         return data
 
+
     def set_unknown_counts(self, word, unknown_count):
         rows = self.db.execute(
             "INSERT INTO words (unknown_count) = ? WHERE word = ?",
             (unknown_count, word) 
         )
         self.db.commit()
+
 
     def give_params(self, word):
         row = self.db.execute(
@@ -85,7 +97,6 @@ class WordStore:
         t_days = max(row[2], 0.5)
         return row[0], row[1], t_days
 
-    
     
     def close(self):
         self.db.close()
