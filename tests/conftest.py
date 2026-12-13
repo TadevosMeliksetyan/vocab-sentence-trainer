@@ -19,6 +19,7 @@ class FakeVocab:
     def add_word(self, word, definition=None):
         ...
 
+
     # ... add_word, pick_review, make_sentence, mark_unknown (նախորդ օրինակից)
 
 

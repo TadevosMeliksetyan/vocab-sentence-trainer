@@ -73,13 +73,4 @@ def make_sentence(res : SentenceRequest, vocab: Vocab = Depends(get_vocab)):
 
 @app.post("/unknown")
 def save_unknown(res: ResponseUnknown, vocab: Vocab = Depends(get_vocab)):
-    vocab.mark_unknown(res.unknown)
-    remembered = set(res.reviewed) - set(res.unknown)
-    for word in remembered:
-        vocab.store.set_params(word, 
-            *gamma.give_posterior(*vocab.store.give_params(word), remember=True))
-    for unk in res.unknown:
-        vocab.store.set_params(unk, 
-            *gamma.give_posterior(*vocab.store.give_params(unk), remember=False))
-    vocab.data = vocab.store.all()
-
+    vocab.record_review(res.reviewed, res.unknown)

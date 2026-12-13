@@ -1,5 +1,5 @@
 import sqlite3
-
+import numpy as np
 
 class WordStore:
     def __init__(self, path="words.db"):
@@ -8,6 +8,7 @@ class WordStore:
             CREATE TABLE IF NOT EXISTS words (
                 word          TEXT PRIMARY KEY,
                 definition    TEXT NOT NULL,
+                embedding     BLOB,   
                 unknown_count INTEGER NOT NULL DEFAULT 0,
                 alpha REAL NOT NULL,
                 beta REAL NOT NULL,
@@ -26,16 +27,16 @@ class WordStore:
         return {"definition": row[0]}
 
 
-    def upsert(self, word, definition, unknown_count, alpha, beta):
+    def upsert(self, word, definition, embedding, unknown_count, alpha, beta):
         self.db.execute(
             """
-            INSERT INTO words (word, definition, unknown_count, alpha, beta, last_review) 
-            VALUES (?, ?, ?, ?, ?, datetime('now'))
+            INSERT INTO words (word, definition, embedding, unknown_count, alpha, beta, last_review) 
+            VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
             ON CONFLICT(word) DO UPDATE SET definition = excluded.definition,
-            unknown_count = excluded.unknown_count, alpha = excluded.alpha, 
-            beta = excluded.beta, last_review = datetime('now')
+            embedding = COALESCE(excluded.embedding, words.embedding), unknown_count = excluded.unknown_count, 
+            alpha = excluded.alpha, beta = excluded.beta, last_review = datetime('now')
             """,
-            (word, definition, unknown_count, alpha, beta),
+            (word, definition, embedding, unknown_count, alpha, beta),
         )
         self.db.commit()
 
@@ -96,6 +97,15 @@ class WordStore:
         # it is hard, and 0.5 is a reasonable middle value.
         t_days = max(row[2], 0.5)
         return row[0], row[1], t_days
+
+
+    def vectors(self):
+        rows = self.db.execute("SELECT word, embedding FROM words WHERE embedding IS NOT NULL").fetchall()
+        if not rows:
+            return [], np.empty((0, 384), dtype=np.float32)
+        words = [r[0] for r in rows]
+        vecs = np.stack([np.frombuffer(r[1], dtype=np.float32) for r in rows])
+        return words, vecs
 
     
     def close(self):

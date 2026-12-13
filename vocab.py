@@ -49,14 +49,13 @@ class Vocab:
         self.data = self.store.all()       
         self.rebuild()
 
+
     def get(self, word):
         return self.store.get(word)
 
-    # ---- the single source of truth is self.data; words and vecs are derived from it
+    
     def rebuild(self):
-        self.words = list(self.data)
-        texts = [f"{w}: {self.data[w]['definition']}" for w in self.words]
-        self.vecs = self.st.encode(texts, normalize_embeddings=True)
+        self.words, self.vecs = self.store.vectors() 
 
 
     # ---- Gemini calls
@@ -79,29 +78,48 @@ class Vocab:
         }
         return self._ask(json.dumps(payload, ensure_ascii=False), system=RULES)
 
+
+    def give_embed(self, word, definition):
+        word_def = f"{word}: {definition}"
+        embed = self.st.encode(word_def, normalize_embeddings=True).astype(np.float32)
+        return embed
+
     # ---- word storage
     def add_word(self, word, definition=None):
         """Add a word, or update its definition and gives posterior."""
         old = self.data.get(word, {})
         if old and not definition:
-            alpha, beta = gamma.give_posterior(*self.store.give_params(word), remember=False)
-            unknown_count = old["unknown_count"] + 1
-            definition = old['definition']
-            self.store.upsert(word, definition, unknown_count, alpha, beta)
+            self.mark_unknown([word])                        
+            self.change_params([word], remember=False)       
             self.data = self.store.all()
-            self.rebuild()
         elif not old and definition:
+            embedding = self.give_embed(word, definition = definition)
+            blob = embedding.tobytes()
             alpha, beta = gamma.prior_from_halflife()
             unknown_count = 0
-            self.store.upsert(word, definition, unknown_count, alpha, beta)
+            self.store.upsert(word, definition, blob, unknown_count, alpha, beta)
             self.data = self.store.all()
             self.rebuild()
+
 
     def mark_unknown(self, words):
         self.store.increment_unknown(words)
         for w in words:
             self.data[w]["unknown_count"] += 1
 
+
+    def change_params(self, words, remember=None): #remember = True/False
+        for word in words:
+            self.store.set_params(word, 
+                *gamma.give_posterior(*self.store.give_params(word), remember=remember))
+
+
+    def record_review(self, reviewed, unknown):
+        self.mark_unknown(unknown)
+        remembered = set(reviewed) - set(unknown)
+        self.change_params(remembered, remember=True)
+        self.change_params(unknown, remember=False)
+        self.data = self.store.all()
 
 
     # ---- selection
